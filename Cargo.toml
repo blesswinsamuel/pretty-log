@@ -1,6 +1,6 @@
 [package]
 name = "pretty-log"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 description = "Parses JSON logs and prints them in a clean, colorized view for humans."
 repository = "https://github.com/blesswinsamuel/pretty-log"
