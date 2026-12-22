@@ -1,9 +1,8 @@
 [package]
 name = "pretty-log"
 version = "0.3.0"
-edition = "2021"
+edition = "2024"
 description = "Parses JSON logs and prints them in a clean, colorized view for humans."
-homepage = "https://github.com/blesswinsamuel/pretty-log"
 repository = "https://github.com/blesswinsamuel/pretty-log"
 license = "MIT"
 readme = "README.md"
@@ -33,10 +32,9 @@ install-updater = false
 
 [dependencies]
 serde_json = { version = "1.0", features = ["preserve_order"] }
-colored = "3"
-clap = { version = "4.5.40", features = ["derive"] }
+colored = "3.1"
+clap = { version = "4.6", features = ["derive"] }
 chrono = "0.4"
-dateparser = "0.2.1"
 
 [dev-dependencies]
 regex = "1.11"

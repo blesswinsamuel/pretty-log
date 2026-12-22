@@ -94,11 +94,27 @@ fn get_time(obj: &Map<String, Value>, opts: &FormatOptions) -> (ColoredString, S
     }
 
     fn date_from_string(s: &str, utc: bool) -> Option<DateTime<FixedOffset>> {
-        // dateparser returns the parsed instant with a UTC offset, so convert it for local display.
+        // Formats that carry their own UTC offset; convert the instant to the display timezone.
+        const AWARE_FORMATS: &[&str] = &["%Y-%m-%d %H:%M:%S%.f%:z", "%Y-%m-%d %H:%M:%S%.f%z", "%d/%b/%Y:%H:%M:%S %z"];
+        if let Some(d) = DateTime::parse_from_rfc3339(s)
+            .ok()
+            .or_else(|| DateTime::parse_from_rfc2822(s).ok())
+            .or_else(|| AWARE_FORMATS.iter().find_map(|format| DateTime::parse_from_str(s, format).ok()))
+        {
+            return Some(if utc {
+                d.with_timezone(&Utc).fixed_offset()
+            } else {
+                d.with_timezone(&Local).fixed_offset()
+            });
+        }
+
+        // Offset-less timestamps are interpreted in the display timezone.
+        const NAIVE_FORMATS: &[&str] = &["%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%d %H:%M:%S%.f", "%Y/%m/%d %H:%M:%S%.f"];
+        let naive = NAIVE_FORMATS.iter().find_map(|format| NaiveDateTime::parse_from_str(s, format).ok())?;
         if utc {
-            dateparser::parse_with_timezone(s, &Utc).ok().map(|d| d.fixed_offset())
+            Utc.from_local_datetime(&naive).single().map(|d| d.fixed_offset())
         } else {
-            dateparser::parse_with_timezone(s, &Local).ok().map(|d| d.with_timezone(&Local).fixed_offset())
+            Local.from_local_datetime(&naive).single().map(|d| d.fixed_offset())
         }
     }
 
@@ -264,11 +280,7 @@ fn is_ancestor(ancestor: &str, path: &str) -> bool {
 }
 
 fn join_path(parent: &str, key: &str) -> String {
-    if parent.is_empty() {
-        key.to_string()
-    } else {
-        format!("{parent}.{key}")
-    }
+    if parent.is_empty() { key.to_string() } else { format!("{parent}.{key}") }
 }
 
 fn ordered_fields<'a>(parent: &str, obj: &'a Map<String, Value>, filter: &FieldFilter) -> Vec<(&'a String, &'a Value, String)> {
@@ -537,6 +549,36 @@ mod tests {
     fn time_format_validation_rejects_unknown_specifiers() {
         assert!(is_valid_time_format("%Y-%m-%d %H:%M:%S%.3f"));
         assert!(!is_valid_time_format("%Q"));
+    }
+
+    #[test]
+    fn get_time_parses_string_timestamps() {
+        disable_colors();
+
+        let mut opts = test_options();
+        opts.utc = true;
+        opts.time_format = Some("%Y-%m-%d %H:%M:%S%.3f".to_string());
+
+        for (value, expected) in [
+            ("2021-06-27T21:29:20.868Z", "2021-06-27 21:29:20.868  INFO x"),
+            ("2021-06-27T23:29:20.868+02:00", "2021-06-27 21:29:20.868  INFO x"),
+            ("2021-06-27 21:29:20.868", "2021-06-27 21:29:20.868  INFO x"),
+            ("2021-06-27T21:29:20.868", "2021-06-27 21:29:20.868  INFO x"),
+            ("2021-06-27 21:29:20.868 +00:00", "2021-06-27 21:29:20.868  INFO x"),
+            ("Sun, 27 Jun 2021 21:29:20 +0000", "2021-06-27 21:29:20.000  INFO x"),
+            ("27/Jun/2021:21:29:20 +0000", "2021-06-27 21:29:20.000  INFO x"),
+        ] {
+            let line = format!(r#"{{"time":"{value}","level":30,"message":"x"}}"#);
+            assert_eq!(format_line(&line, &opts), expected, "{value}");
+        }
+    }
+
+    #[test]
+    fn get_time_keeps_unparseable_string_timestamps() {
+        disable_colors();
+
+        let line = r#"{"time":"not a date","level":30,"message":"x"}"#;
+        assert_eq!(format_line(line, &test_options()), "not a date  INFO x");
     }
 
     #[test]

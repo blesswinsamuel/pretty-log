@@ -1,6 +1,6 @@
 use clap::{Parser, ValueEnum};
 use colored::{Color, Colorize};
-use pretty_log::{format_line, is_valid_time_format, FormatOptions};
+use pretty_log::{FormatOptions, format_line, is_valid_time_format};
 use std::io::{self, BufRead, Write};
 use std::process::ExitCode;
 
@@ -65,11 +65,11 @@ fn main() -> ExitCode {
         ColorMode::Never => colored::control::set_override(false),
     }
     let include_fields = parse_field_list(&opts.include_fields);
-    if let Some(format) = &opts.time_format {
-        if !is_valid_time_format(format) {
-            program_log(&format!("invalid --time-format: {format}"));
-            return ExitCode::from(2);
-        }
+    if let Some(format) = &opts.time_format
+        && !is_valid_time_format(format)
+    {
+        program_log(&format!("invalid --time-format: {format}"));
+        return ExitCode::from(2);
     }
     let format_opts = FormatOptions {
         time_field: parse_field_list(&opts.time_field),
@@ -118,16 +118,13 @@ fn main() -> ExitCode {
         }
     }
 
-    if let Err(err) = output.flush() {
-        if !failed && err.kind() != io::ErrorKind::BrokenPipe {
-            program_log(&format!("Error: {err}"));
-            failed = true;
-        }
+    if let Err(err) = output.flush()
+        && !failed
+        && err.kind() != io::ErrorKind::BrokenPipe
+    {
+        program_log(&format!("Error: {err}"));
+        failed = true;
     }
 
-    if failed {
-        ExitCode::FAILURE
-    } else {
-        ExitCode::SUCCESS
-    }
+    if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }
